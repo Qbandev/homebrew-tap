@@ -1,0 +1,81 @@
+name: Bump credsd-app cask
+
+# Opens a pull request when credsd-app publishes a release newer than the cask. It never merges.
+# No PR is opened unless the new zip matches the .sha256 published with the release AND carries a
+# build attestation from credsd-app's release workflow for that exact tag.
+#
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Check the latest release and print the change, but open no PR"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: bump-credsd-app
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Check the latest release and open a PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          repo=Qbandev/credsd-app
+          cask=Casks/credsd-app.rb
+
+          tag="$(gh release view --repo "$repo" --json tagName --jq .tagName)"
+          version="${tag#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "unexpected release tag: $tag" >&2; exit 1; }
+          current="$(sed -n 's/^  version "\(.*\)"$/\1/p' "$cask")"
+          [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "cannot read the cask version" >&2; exit 1; }
+          if [ "$version" = "$current" ]; then echo "Already at $current."; exit 0; fi
+          [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" = "$version" ] \
+            || { echo "release $version is older than the cask $current" >&2; exit 1; }
+
+          zip="credsd-app-v${version}-macos-arm64.zip"
+          dir="$(mktemp -d)"
+          gh release download "$tag" --repo "$repo" --dir "$dir" --pattern "$zip" --pattern "$zip.sha256"
+          sha="$(awk '{print $1}' "$dir/$zip.sha256")"
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || { echo "the .sha256 file is not a sha256" >&2; exit 1; }
+          [ "$(sha256sum "$dir/$zip" | awk '{print $1}')" = "$sha" ] \
+            || { echo "the zip does not match its .sha256" >&2; exit 1; }
+          gh attestation verify "$dir/$zip" --repo "$repo" \
+            --signer-workflow "$repo/.github/workflows/release.yml" --source-ref "refs/tags/$tag" > /dev/null
+
+          next="$(mktemp)"
+          sed -e "s/^  version \".*\"$/  version \"$version\"/" -e "s/^  sha256 \".*\"$/  sha256 \"$sha\"/" "$cask" > "$next"
+          cat "$next" > "$cask"
+          git diff -- "$cask"
+          if [ "${DRY_RUN:-}" = "true" ]; then echo "Dry run: no PR opened."; exit 0; fi
+
+          branch="bump-credsd-app-$version"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null 2>&1; then
+            echo "$branch already exists, so its PR is open or was closed on purpose."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "credsd-app $version"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "credsd-app $version" --body "$(printf '%s\n\n%s\n\n%s\n' \
+            "Bumps the cask to $version. The zip matched the .sha256 published with the release, and gh attestation verify passed for refs/tags/$tag from credsd-app's release workflow." \
+            "Before merging: check this release's requirements in credsd-app's docs/install.md (credsd and AWS CLI versions) and update the caveats in this PR if they changed." \
+            "Release: https://github.com/$repo/releases/tag/$tag")"
