@@ -1,6 +1,6 @@
 cask "credsd-app" do
-  version "0.2.0"
-  sha256 "244478d6c371ab128a2ea7133ec9bbbe8fb973982bd2208f90ac7d8762ddfddf"
+  version "0.3.0"
+  sha256 "526d34f0dbe7db32c791c2413d30f1eecb040d849167785c8bfc8d46067f5959"
 
   url "https://github.com/Qbandev/credsd-app/releases/download/v#{version}/credsd-app-v#{version}-macos-arm64.zip"
   name "credsd-app"
