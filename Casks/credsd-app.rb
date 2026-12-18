@@ -1,6 +1,6 @@
 cask "credsd-app" do
-  version "0.2.0"
-  sha256 "244478d6c371ab128a2ea7133ec9bbbe8fb973982bd2208f90ac7d8762ddfddf"
+  version "0.3.0"
+  sha256 "526d34f0dbe7db32c791c2413d30f1eecb040d849167785c8bfc8d46067f5959"
 
   url "https://github.com/Qbandev/credsd-app/releases/download/v#{version}/credsd-app-v#{version}-macos-arm64.zip"
   name "credsd-app"
@@ -26,8 +26,8 @@ cask "credsd-app" do
   caveats <<~EOS
     credsd-app is ad-hoc signed, not notarized. On first launch, right-click it and choose Open.
 
-    This release drives the AWS credential daemon and needs credsd 0.3.x and the AWS CLI. This
-    cask installs neither.
+    This release drives the AWS credential daemon and needs credsd 0.4.x. It no longer needs the
+    AWS CLI. This cask does not install credsd.
 
     The download is checked against a pinned sha256. To also check that the zip was built from the
     signed release tag, run:
